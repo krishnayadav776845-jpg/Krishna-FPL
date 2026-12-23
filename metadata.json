@@ -1,0 +1,6 @@
+{
+  "name": "Friends Premier League (FPL)",
+  "description": "Real-time multiplayer cricket player auction platform for six friends with live bidding, team ratings, AI cricket analysis, voting, and match simulation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

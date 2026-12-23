@@ -1,0 +1,597 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Primitive Helpers ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(id) {
+      return id is string && id.size() >= 3 && id.size() <= 20 && id.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isGlobalAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'krishnayadav776845@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isRoomAdmin(roomId) {
+      return isVerified() && (
+        isGlobalAdmin() ||
+        get(/databases/$(database)/documents/rooms/$(roomId)).data.adminUid == request.auth.uid
+      );
+    }
+
+    function roomExists(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId));
+    }
+
+    function isTeamOwner(roomId, teamId) {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/rooms/$(roomId)/teams/$(teamId)) &&
+        get(/databases/$(database)/documents/rooms/$(roomId)/teams/$(teamId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptNum(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isOptBool(data, field) {
+      return !(field in data) || (data[field] is bool);
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isOptStr(data, 'displayName', 80) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserPublic(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'theme', 'colorMode', 'soundEnabled', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'photoUrl', 'theme', 'colorMode', 'soundEnabled', 'activeRoomId', 'wishlistIds', 'updatedAt']) &&
+        data.uid == request.auth.uid &&
+        isValidStr(data.displayName, 1, 80) &&
+        isOptStr(data, 'photoUrl', 600) &&
+        data.theme in ['royal-gold', 'neon-cricket', 'purple-elite', 'stadium-blue'] &&
+        data.colorMode in ['dark', 'light'] &&
+        data.soundEnabled is bool &&
+        isOptStr(data, 'activeRoomId', 32) &&
+        (!('wishlistIds' in data) || (data.wishlistIds is list && data.wishlistIds.size() <= 100 && (data.wishlistIds.size() == 0 || data.wishlistIds[0] is string))) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'updatedAt']) &&
+        data.uid == request.auth.uid &&
+        isValidStr(data.email, 3, 160) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidPlayer(data) {
+      return data.keys().hasAll(['id', 'fullName', 'country', 'role', 'isOverseas', 'ratingOverall', 'ratingBatting', 'ratingBowling', 'ratingFielding', 'basePriceLakhs', 'createdBy', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'fullName', 'country', 'age', 'role', 'battingStyle', 'bowlingStyle', 'isOverseas', 'photoUrl', 'ratingOverall', 'ratingBatting', 'ratingBowling', 'ratingFielding', 'basePriceLakhs', 'statsSummary', 'isSampleRating', 'createdBy', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidStr(data.fullName, 2, 80) &&
+        isValidStr(data.country, 2, 50) &&
+        isOptNum(data, 'age', 14, 65) &&
+        data.role in ['Batter', 'Bowler', 'All-Rounder', 'Wicketkeeper'] &&
+        isOptStr(data, 'battingStyle', 40) &&
+        isOptStr(data, 'bowlingStyle', 60) &&
+        data.isOverseas is bool &&
+        isOptStr(data, 'photoUrl', 150000) &&
+        data.ratingOverall is number && data.ratingOverall >= 1 && data.ratingOverall <= 100 &&
+        data.ratingBatting is number && data.ratingBatting >= 1 && data.ratingBatting <= 100 &&
+        data.ratingBowling is number && data.ratingBowling >= 1 && data.ratingBowling <= 100 &&
+        data.ratingFielding is number && data.ratingFielding >= 1 && data.ratingFielding <= 100 &&
+        data.basePriceLakhs is number && data.basePriceLakhs >= 10 && data.basePriceLakhs <= 5000 &&
+        isOptStr(data, 'statsSummary', 400) &&
+        isOptBool(data, 'isSampleRating') &&
+        isValidId(data.createdBy) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidRoom(data) {
+      return data.keys().hasAll(['code', 'name', 'adminUid', 'adminName', 'status', 'maxTeams', 'budgetPerTeamLakhs', 'maxSquadSize', 'minSquadSize', 'maxOverseas', 'minWicketkeepers', 'defaultIncrementLakhs', 'timerSeconds', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'code', 'name', 'adminUid', 'adminName', 'adminOwnsTeam', 'status',
+          'maxTeams', 'budgetPerTeamLakhs', 'maxSquadSize', 'minSquadSize',
+          'maxOverseas', 'minWicketkeepers', 'defaultIncrementLakhs', 'timerSeconds',
+          'allowStartBeforeFull', 'currentPlayerId', 'currentPlayerName',
+          'currentPlayerRole', 'currentPlayerCountry', 'currentPlayerIsOverseas',
+          'currentPlayerPhoto', 'currentPlayerRating', 'currentBasePriceLakhs',
+          'currentBidLakhs', 'currentBidderTeamId', 'currentBidderName',
+          'bidCount', 'timerEndsAtMs', 'isUnsoldRound', 'lastResultText',
+          'votingOpen', 'votingClosed', 'championTeamId', 'championName',
+          'fplLogoUrl', 'unsoldPlayerIds', 'soldPlayerIds', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidRoomCode(data.code) &&
+        isValidStr(data.name, 2, 80) &&
+        isValidId(data.adminUid) &&
+        isValidStr(data.adminName, 1, 80) &&
+        isOptBool(data, 'adminOwnsTeam') &&
+        data.status in ['lobby', 'live', 'paused', 'sold', 'unsold', 'voting', 'completed'] &&
+        data.maxTeams is number && data.maxTeams >= 2 && data.maxTeams <= 6 &&
+        data.budgetPerTeamLakhs is number && data.budgetPerTeamLakhs >= 1000 && data.budgetPerTeamLakhs <= 100000 &&
+        data.maxSquadSize is number && data.maxSquadSize >= 5 && data.maxSquadSize <= 25 &&
+        data.minSquadSize is number && data.minSquadSize >= 1 && data.minSquadSize <= data.maxSquadSize &&
+        data.maxOverseas is number && data.maxOverseas >= 0 && data.maxOverseas <= 11 &&
+        data.minWicketkeepers is number && data.minWicketkeepers >= 0 && data.minWicketkeepers <= 5 &&
+        data.defaultIncrementLakhs is number && data.defaultIncrementLakhs >= 5 && data.defaultIncrementLakhs <= 500 &&
+        data.timerSeconds is number && data.timerSeconds >= 5 && data.timerSeconds <= 120 &&
+        isOptBool(data, 'allowStartBeforeFull') &&
+        isOptStr(data, 'currentPlayerId', 64) &&
+        isOptStr(data, 'currentPlayerName', 80) &&
+        isOptStr(data, 'currentPlayerRole', 30) &&
+        isOptStr(data, 'currentPlayerCountry', 50) &&
+        isOptBool(data, 'currentPlayerIsOverseas') &&
+        isOptStr(data, 'currentPlayerPhoto', 150000) &&
+        isOptNum(data, 'currentPlayerRating', 0, 100) &&
+        isOptNum(data, 'currentBasePriceLakhs', 0, 5000) &&
+        isOptNum(data, 'currentBidLakhs', 0, 100000) &&
+        isOptStr(data, 'currentBidderTeamId', 128) &&
+        isOptStr(data, 'currentBidderName', 80) &&
+        isOptNum(data, 'bidCount', 0, 10000) &&
+        isOptNum(data, 'timerEndsAtMs', 0, 9999999999999) &&
+        isOptBool(data, 'isUnsoldRound') &&
+        isOptStr(data, 'lastResultText', 200) &&
+        isOptBool(data, 'votingOpen') &&
+        isOptBool(data, 'votingClosed') &&
+        isOptStr(data, 'championTeamId', 128) &&
+        isOptStr(data, 'championName', 80) &&
+        isOptStr(data, 'fplLogoUrl', 150000) &&
+        (!('unsoldPlayerIds' in data) || (data.unsoldPlayerIds is list && data.unsoldPlayerIds.size() <= 100 && (data.unsoldPlayerIds.size() == 0 || data.unsoldPlayerIds[0] is string))) &&
+        (!('soldPlayerIds' in data) || (data.soldPlayerIds is list && data.soldPlayerIds.size() <= 120 && (data.soldPlayerIds.size() == 0 || data.soldPlayerIds[0] is string))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidTeam(data) {
+      return data.keys().hasAll(['teamId', 'roomId', 'ownerUid', 'ownerName', 'name', 'shortCode', 'primaryColor', 'secondaryColor', 'budgetRemainingLakhs', 'budgetSpentLakhs', 'squadCount', 'overseasCount', 'wkCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'teamId', 'roomId', 'ownerUid', 'ownerName', 'name', 'shortCode',
+          'primaryColor', 'secondaryColor', 'logoData', 'isReady', 'isApproved',
+          'isOnline', 'lastSeenMs', 'budgetRemainingLakhs', 'budgetSpentLakhs',
+          'squadCount', 'overseasCount', 'wkCount', 'batCount', 'bowlCount', 'arCount',
+          'playingXiIds', 'captainId', 'viceCaptainId', 'wicketkeeperId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.teamId) &&
+        isValidRoomCode(data.roomId) &&
+        isValidId(data.ownerUid) &&
+        isValidStr(data.ownerName, 1, 80) &&
+        isValidStr(data.name, 2, 60) &&
+        isValidStr(data.shortCode, 2, 5) &&
+        isValidStr(data.primaryColor, 4, 16) &&
+        isValidStr(data.secondaryColor, 4, 16) &&
+        isOptStr(data, 'logoData', 150000) &&
+        isOptBool(data, 'isReady') &&
+        isOptBool(data, 'isApproved') &&
+        isOptBool(data, 'isOnline') &&
+        isOptNum(data, 'lastSeenMs', 0, 9999999999999) &&
+        data.budgetRemainingLakhs is number && data.budgetRemainingLakhs >= 0 && data.budgetRemainingLakhs <= 100000 &&
+        data.budgetSpentLakhs is number && data.budgetSpentLakhs >= 0 && data.budgetSpentLakhs <= 100000 &&
+        data.squadCount is number && data.squadCount >= 0 && data.squadCount <= 25 &&
+        data.overseasCount is number && data.overseasCount >= 0 && data.overseasCount <= 15 &&
+        data.wkCount is number && data.wkCount >= 0 && data.wkCount <= 10 &&
+        isOptNum(data, 'batCount', 0, 25) &&
+        isOptNum(data, 'bowlCount', 0, 25) &&
+        isOptNum(data, 'arCount', 0, 25) &&
+        (!('playingXiIds' in data) || (data.playingXiIds is list && data.playingXiIds.size() <= 11 && (data.playingXiIds.size() == 0 || data.playingXiIds[0] is string))) &&
+        isOptStr(data, 'captainId', 64) &&
+        isOptStr(data, 'viceCaptainId', 64) &&
+        isOptStr(data, 'wicketkeeperId', 64) &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidBid(data) {
+      return data.keys().hasAll(['playerId', 'teamId', 'teamName', 'bidderUid', 'amountLakhs', 'createdAt']) &&
+        data.keys().hasOnly(['playerId', 'playerName', 'teamId', 'teamName', 'bidderUid', 'amountLakhs', 'createdAt']) &&
+        isValidId(data.playerId) &&
+        isOptStr(data, 'playerName', 80) &&
+        isValidId(data.teamId) &&
+        isValidStr(data.teamName, 2, 60) &&
+        data.bidderUid == request.auth.uid &&
+        data.amountLakhs is number && data.amountLakhs >= 10 && data.amountLakhs <= 100000 &&
+        data.createdAt == request.time;
+    }
+
+    function isValidSoldPlayer(data) {
+      return data.keys().hasAll(['playerId', 'playerName', 'role', 'isOverseas', 'ratingOverall', 'ratingBatting', 'ratingBowling', 'ratingFielding', 'teamId', 'teamName', 'priceLakhs', 'soldAt']) &&
+        data.keys().hasOnly(['playerId', 'playerName', 'country', 'role', 'battingStyle', 'bowlingStyle', 'isOverseas', 'photoUrl', 'ratingOverall', 'ratingBatting', 'ratingBowling', 'ratingFielding', 'teamId', 'teamName', 'priceLakhs', 'soldAt']) &&
+        isValidId(data.playerId) &&
+        isValidStr(data.playerName, 2, 80) &&
+        isOptStr(data, 'country', 50) &&
+        data.role in ['Batter', 'Bowler', 'All-Rounder', 'Wicketkeeper'] &&
+        isOptStr(data, 'battingStyle', 40) &&
+        isOptStr(data, 'bowlingStyle', 60) &&
+        data.isOverseas is bool &&
+        isOptStr(data, 'photoUrl', 150000) &&
+        data.ratingOverall is number && data.ratingOverall >= 1 && data.ratingOverall <= 100 &&
+        data.ratingBatting is number && data.ratingBatting >= 1 && data.ratingBatting <= 100 &&
+        data.ratingBowling is number && data.ratingBowling >= 1 && data.ratingBowling <= 100 &&
+        data.ratingFielding is number && data.ratingFielding >= 1 && data.ratingFielding <= 100 &&
+        isValidId(data.teamId) &&
+        isValidStr(data.teamName, 2, 60) &&
+        data.priceLakhs is number && data.priceLakhs >= 10 && data.priceLakhs <= 100000 &&
+        data.soldAt == request.time;
+    }
+
+    function isValidHistory(data) {
+      return data.keys().hasAll(['playerId', 'playerName', 'status', 'priceLakhs', 'createdAt']) &&
+        data.keys().hasOnly(['playerId', 'playerName', 'role', 'status', 'priceLakhs', 'teamId', 'teamName', 'isUnsoldRound', 'createdAt']) &&
+        isValidId(data.playerId) &&
+        isValidStr(data.playerName, 2, 80) &&
+        isOptStr(data, 'role', 30) &&
+        data.status in ['SOLD', 'UNSOLD'] &&
+        data.priceLakhs is number && data.priceLakhs >= 0 && data.priceLakhs <= 100000 &&
+        isOptStr(data, 'teamId', 128) &&
+        isOptStr(data, 'teamName', 60) &&
+        isOptBool(data, 'isUnsoldRound') &&
+        data.createdAt == request.time;
+    }
+
+    function isValidVote(data) {
+      return data.keys().hasAll(['voterUid', 'voterTeamId', 'votedTeamId', 'createdAt']) &&
+        data.keys().hasOnly(['voterUid', 'voterTeamId', 'votedTeamId', 'createdAt']) &&
+        data.voterUid == request.auth.uid &&
+        isValidId(data.voterTeamId) &&
+        isValidId(data.votedTeamId) &&
+        data.votedTeamId != data.voterTeamId &&
+        data.createdAt == request.time;
+    }
+
+    function isValidChat(data) {
+      return data.keys().hasAll(['senderUid', 'senderName', 'message', 'createdAt']) &&
+        data.keys().hasOnly(['senderUid', 'senderName', 'teamName', 'teamColor', 'message', 'createdAt']) &&
+        data.senderUid == request.auth.uid &&
+        isValidStr(data.senderName, 1, 80) &&
+        isOptStr(data, 'teamName', 60) &&
+        isOptStr(data, 'teamColor', 16) &&
+        isValidStr(data.message, 1, 300) &&
+        data.createdAt == request.time;
+    }
+
+    function isValidTrade(data) {
+      return data.keys().hasAll(['fromTeamId', 'toTeamId', 'offeredPlayerId', 'offeredPlayerName', 'requestedPlayerId', 'requestedPlayerName', 'cashAdjustmentLakhs', 'status', 'proposerUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['fromTeamId', 'fromTeamName', 'toTeamId', 'toTeamName', 'offeredPlayerId', 'offeredPlayerName', 'requestedPlayerId', 'requestedPlayerName', 'cashAdjustmentLakhs', 'status', 'proposerUid', 'createdAt', 'updatedAt']) &&
+        isValidId(data.fromTeamId) &&
+        isOptStr(data, 'fromTeamName', 60) &&
+        isValidId(data.toTeamId) &&
+        isOptStr(data, 'toTeamName', 60) &&
+        data.fromTeamId != data.toTeamId &&
+        isValidId(data.offeredPlayerId) &&
+        isValidStr(data.offeredPlayerName, 2, 80) &&
+        isValidId(data.requestedPlayerId) &&
+        isValidStr(data.requestedPlayerName, 2, 80) &&
+        data.cashAdjustmentLakhs is number && data.cashAdjustmentLakhs >= -5000 && data.cashAdjustmentLakhs <= 5000 &&
+        data.status in ['pending', 'accepted', 'rejected', 'cancelled'] &&
+        isValidId(data.proposerUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidMatch(data) {
+      return data.keys().hasAll(['matchNumber', 'stage', 'homeTeamId', 'homeTeamName', 'awayTeamId', 'awayTeamName', 'status', 'createdBy', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'matchNumber', 'stage', 'homeTeamId', 'homeTeamName', 'awayTeamId', 'awayTeamName',
+          'status', 'winnerTeamId', 'winnerTeamName', 'tossSummary', 'resultSummary',
+          'homeRuns', 'homeWickets', 'homeOvers', 'awayRuns', 'awayWickets', 'awayOvers',
+          'potmName', 'commentary', 'homeBatting', 'homeBowling', 'awayBatting', 'awayBowling',
+          'createdBy', 'updatedAt'
+        ]) &&
+        data.matchNumber is number && data.matchNumber >= 1 && data.matchNumber <= 100 &&
+        data.stage in ['League', 'Final'] &&
+        isValidId(data.homeTeamId) &&
+        isValidStr(data.homeTeamName, 2, 60) &&
+        isValidId(data.awayTeamId) &&
+        isValidStr(data.awayTeamName, 2, 60) &&
+        data.status in ['scheduled', 'completed'] &&
+        isOptStr(data, 'winnerTeamId', 128) &&
+        isOptStr(data, 'winnerTeamName', 60) &&
+        isOptStr(data, 'tossSummary', 160) &&
+        isOptStr(data, 'resultSummary', 200) &&
+        isOptNum(data, 'homeRuns', 0, 500) &&
+        isOptNum(data, 'homeWickets', 0, 10) &&
+        isOptNum(data, 'homeOvers', 0, 20) &&
+        isOptNum(data, 'awayRuns', 0, 500) &&
+        isOptNum(data, 'awayWickets', 0, 10) &&
+        isOptNum(data, 'awayOvers', 0, 20) &&
+        isOptStr(data, 'potmName', 80) &&
+        (!('commentary' in data) || (data.commentary is list && data.commentary.size() <= 60)) &&
+        (!('homeBatting' in data) || (data.homeBatting is list && data.homeBatting.size() <= 12)) &&
+        (!('homeBowling' in data) || (data.homeBowling is list && data.homeBowling.size() <= 12)) &&
+        (!('awayBatting' in data) || (data.awayBatting is list && data.awayBatting.size() <= 12)) &&
+        (!('awayBowling' in data) || (data.awayBowling is list && data.awayBowling.size() <= 12)) &&
+        isValidId(data.createdBy) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['type', 'title', 'body', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['type', 'title', 'body', 'createdBy', 'createdAt']) &&
+        data.type in ['bid', 'sold', 'unsold', 'join', 'system', 'vote', 'trade'] &&
+        isValidStr(data.title, 1, 80) &&
+        isValidStr(data.body, 1, 200) &&
+        data.createdBy == request.auth.uid &&
+        data.createdAt == request.time;
+    }
+
+    function isValidHallOfFame(data) {
+      return data.keys().hasAll(['season', 'roomCode', 'championTeamName', 'ownerName', 'combinedScore', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['season', 'roomCode', 'championTeamName', 'ownerName', 'combinedScore', 'budgetSpentLakhs', 'highlightPlayer', 'createdBy', 'createdAt']) &&
+        isValidStr(data.season, 2, 40) &&
+        isValidRoomCode(data.roomCode) &&
+        isValidStr(data.championTeamName, 2, 60) &&
+        isValidStr(data.ownerName, 1, 80) &&
+        data.combinedScore is number && data.combinedScore >= 0 && data.combinedScore <= 100 &&
+        isOptNum(data, 'budgetSpentLakhs', 0, 100000) &&
+        isOptStr(data, 'highlightPlayer', 80) &&
+        data.createdBy == request.auth.uid &&
+        data.createdAt == request.time;
+    }
+
+    // ---- Admins ----
+    match /admins/{adminUid} {
+      allow get: if isVerified() && isValidId(adminUid) && (request.auth.uid == adminUid || isGlobalAdmin());
+      allow create, update: if isGlobalAdmin() && isValidId(adminUid) && isValidAdmin(incoming());
+      allow delete: if isGlobalAdmin() && isValidId(adminUid);
+    }
+
+    // ---- Users (Split PII) ----
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isGlobalAdmin());
+      allow create: if isVerified() && isValidId(userId) && request.auth.uid == userId && isValidUserPublic(incoming());
+      allow update: if isVerified() && isValidId(userId) && isValidUserPublic(incoming()) && (
+        request.auth.uid == userId &&
+        incoming().uid == existing().uid
+      );
+      allow delete: if isGlobalAdmin() && isValidId(userId);
+
+      match /private/info {
+        allow get: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isGlobalAdmin());
+        allow create: if isVerified() && isValidId(userId) && request.auth.uid == userId && isValidUserPrivate(incoming());
+        allow update: if isVerified() && isValidId(userId) && isValidUserPrivate(incoming()) && request.auth.uid == userId && incoming().uid == existing().uid;
+      }
+    }
+
+    // ---- Global Players ----
+    match /players/{playerId} {
+      allow get: if isVerified() && isValidId(playerId);
+      allow list: if isVerified() && resource.data.ratingOverall >= 1;
+      allow create: if isGlobalAdmin() && isValidId(playerId) && isValidPlayer(incoming()) && incoming().createdBy == request.auth.uid;
+      allow update: if isGlobalAdmin() && isValidId(playerId) && isValidPlayer(incoming()) && incoming().id == existing().id;
+      allow delete: if isGlobalAdmin() && isValidId(playerId);
+    }
+
+    // ---- Hall of Fame ----
+    match /hallOfFame/{entryId} {
+      allow get: if isVerified() && isValidId(entryId);
+      allow list: if isVerified() && resource.data.combinedScore >= 0;
+      allow create: if isVerified() && isValidId(entryId) && isValidHallOfFame(incoming()) && (isGlobalAdmin() || isRoomAdmin(incoming().roomCode));
+      allow delete: if isGlobalAdmin() && isValidId(entryId);
+    }
+
+    // ---- Rooms (Private Multiplayer Auction Rooms) ----
+    match /rooms/{roomId} {
+      allow get: if isVerified() && isValidRoomCode(roomId);
+      allow list: if isVerified() && resource.data.adminUid == request.auth.uid;
+      allow create: if isVerified() &&
+        isValidRoomCode(roomId) &&
+        isValidRoom(incoming()) &&
+        incoming().code == roomId &&
+        incoming().adminUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidRoomCode(roomId) && isValidRoom(incoming()) &&
+        incoming().code == existing().code &&
+        incoming().adminUid == existing().adminUid &&
+        incoming().createdAt == existing().createdAt && (
+          // Action 1: Room Admin or Global Admin can control auction & settings
+          (existing().adminUid == request.auth.uid || isGlobalAdmin()) ||
+          // Action 2: Valid Live Bid by approved team owner
+          (
+            existing().status == 'live' &&
+            incoming().status == 'live' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'currentBidLakhs', 'currentBidderTeamId', 'currentBidderName',
+              'bidCount', 'timerEndsAtMs', 'updatedAt'
+            ]) &&
+            incoming().currentBidLakhs is number &&
+            incoming().currentBidLakhs > existing().currentBidLakhs &&
+            incoming().currentBidLakhs >= existing().currentBasePriceLakhs &&
+            incoming().bidCount == existing().bidCount + 1 &&
+            isTeamOwner(roomId, incoming().currentBidderTeamId) &&
+            get(/databases/$(database)/documents/rooms/$(roomId)/teams/$(incoming().currentBidderTeamId)).data.budgetRemainingLakhs >= incoming().currentBidLakhs &&
+            get(/databases/$(database)/documents/rooms/$(roomId)/teams/$(incoming().currentBidderTeamId)).data.squadCount < existing().maxSquadSize
+          )
+        );
+      allow delete: if (isGlobalAdmin() || (isVerified() && existing().adminUid == request.auth.uid)) && isValidRoomCode(roomId);
+
+      // Custom Players per Room
+      match /customPlayers/{playerId} {
+        allow get: if isVerified() && isValidRoomCode(roomId) && isValidId(playerId) && roomExists(roomId);
+        allow list: if isVerified() && isValidRoomCode(roomId) && resource.data.ratingOverall >= 1;
+        allow create: if isRoomAdmin(roomId) && isValidRoomCode(roomId) && isValidId(playerId) && isValidPlayer(incoming()) && incoming().createdBy == request.auth.uid;
+        allow update: if isRoomAdmin(roomId) && isValidRoomCode(roomId) && isValidId(playerId) && isValidPlayer(incoming()) && incoming().id == existing().id;
+        allow delete: if isRoomAdmin(roomId) && isValidRoomCode(roomId) && isValidId(playerId);
+      }
+
+      // Teams (up to 6 per room)
+      match /teams/{teamId} {
+        allow get: if isVerified() && isValidRoomCode(roomId) && isValidId(teamId) && roomExists(roomId);
+        allow list: if isVerified() && isValidRoomCode(roomId) && resource.data.roomId == roomId;
+        allow create: if isVerified() &&
+          isValidRoomCode(roomId) &&
+          isValidId(teamId) &&
+          roomExists(roomId) &&
+          isValidTeam(incoming()) &&
+          incoming().roomId == roomId &&
+          incoming().teamId == teamId &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().budgetRemainingLakhs == get(/databases/$(database)/documents/rooms/$(roomId)).data.budgetPerTeamLakhs &&
+          incoming().budgetSpentLakhs == 0 &&
+          incoming().squadCount == 0 &&
+          incoming().overseasCount == 0 &&
+          incoming().wkCount == 0;
+        allow update: if isVerified() &&
+          isValidRoomCode(roomId) &&
+          isValidId(teamId) &&
+          isValidTeam(incoming()) &&
+          incoming().roomId == existing().roomId &&
+          incoming().teamId == existing().teamId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt && (
+            // Tier 1: Room Admin or Global Admin (settlement, approval, budget sync)
+            isRoomAdmin(roomId) ||
+            // Tier 2: Team Owner can edit profile, readiness, presence, and Playing XI (NEVER budgets/counts/approval)
+            (
+              existing().ownerUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'shortCode', 'primaryColor', 'secondaryColor', 'logoData',
+                'isReady', 'isOnline', 'lastSeenMs', 'ownerName',
+                'playingXiIds', 'captainId', 'viceCaptainId', 'wicketkeeperId', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isRoomAdmin(roomId) && isValidRoomCode(roomId) && isValidId(teamId);
+      }
+
+      // Bids (immutable audit log)
+      match /bids/{bidId} {
+        allow get: if isVerified() && isValidRoomCode(roomId) && isValidId(bidId) && roomExists(roomId);
+        allow list: if isVerified() && isValidRoomCode(roomId) && resource.data.amountLakhs >= 10;
+        allow create: if isVerified() &&
+          isValidRoomCode(roomId) &&
+          isValidId(bidId) &&
+          roomExists(roomId) &&
+          isValidBid(incoming()) &&
+          isTeamOwner(roomId, incoming().teamId) &&
+          getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.currentBidLakhs == incoming().amountLakhs &&
+          getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.currentBidderTeamId == incoming().teamId;
+      }
+
+      // Sold Players (keyed by playerId for duplicate prevention)
+      match /soldPlayers/{playerId} {
+        allow get: if isVerified() && isValidRoomCode(roomId) && isValidId(playerId) && roomExists(roomId);
+        allow list: if isVerified() && isValidRoomCode(roomId) && resource.data.priceLakhs >= 10;
+        allow create: if isRoomAdmin(roomId) && isValidRoomCode(roomId) && isValidId(playerId) && isValidSoldPlayer(incoming()) && incoming().playerId == playerId;
+        allow update: if isRoomAdmin(roomId) && isValidRoomCode(roomId) && isValidId(playerId) && isValidSoldPlayer(incoming()) && incoming().playerId == existing().playerId;
+        allow delete: if isRoomAdmin(roomId) && isValidRoomCode(roomId) && isValidId(playerId);
+      }
+
+      // Auction History
+      match /auctionHistory/{historyId} {
+        allow get: if isVerified() && isValidRoomCode(roomId) && isValidId(historyId) && roomExists(roomId);
+        allow list: if isVerified() && isValidRoomCode(roomId) && resource.data.priceLakhs >= 0;
+        allow create: if isRoomAdmin(roomId) && isValidRoomCode(roomId) && isValidId(historyId) && isValidHistory(incoming());
+      }
+
+      // Friends Voting (keyed by voterUid preventing duplicate votes & self-voting)
+      match /votes/{voterUid} {
+        allow get: if isVerified() && isValidRoomCode(roomId) && isValidId(voterUid) && roomExists(roomId);
+        allow list: if isVerified() && isValidRoomCode(roomId) && (
+          isRoomAdmin(roomId) ||
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.votingClosed == true ||
+          resource.data.voterUid == request.auth.uid
+        );
+        allow create: if isVerified() &&
+          isValidRoomCode(roomId) &&
+          isValidId(voterUid) &&
+          voterUid == request.auth.uid &&
+          isValidVote(incoming()) &&
+          isTeamOwner(roomId, incoming().voterTeamId) &&
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.votingOpen == true &&
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.votingClosed != true;
+      }
+
+      // Live Room Chat
+      match /chats/{chatId} {
+        allow get: if isVerified() && isValidRoomCode(roomId) && isValidId(chatId) && roomExists(roomId);
+        allow list: if isVerified() && isValidRoomCode(roomId) && resource.data.message is string;
+        allow create: if isVerified() && isValidRoomCode(roomId) && isValidId(chatId) && roomExists(roomId) && isValidChat(incoming());
+        allow delete: if isRoomAdmin(roomId) && isValidRoomCode(roomId) && isValidId(chatId);
+      }
+
+      // Player Trades
+      match /trades/{tradeId} {
+        allow get: if isVerified() && isValidRoomCode(roomId) && isValidId(tradeId) && roomExists(roomId);
+        allow list: if isVerified() && isValidRoomCode(roomId) && resource.data.status in ['pending', 'accepted', 'rejected', 'cancelled'];
+        allow create: if isVerified() &&
+          isValidRoomCode(roomId) &&
+          isValidId(tradeId) &&
+          roomExists(roomId) &&
+          isValidTrade(incoming()) &&
+          incoming().proposerUid == request.auth.uid &&
+          incoming().status == 'pending' &&
+          incoming().createdAt == request.time &&
+          isTeamOwner(roomId, incoming().fromTeamId);
+        allow update: if isVerified() &&
+          isValidRoomCode(roomId) &&
+          isValidId(tradeId) &&
+          isValidTrade(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().proposerUid == existing().proposerUid &&
+          existing().status == 'pending' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) && (
+            isRoomAdmin(roomId) ||
+            (isTeamOwner(roomId, existing().toTeamId) && incoming().status in ['accepted', 'rejected']) ||
+            (existing().proposerUid == request.auth.uid && incoming().status == 'cancelled')
+          );
+      }
+
+      // Simulated Matches & Fixtures
+      match /matches/{matchId} {
+        allow get: if isVerified() && isValidRoomCode(roomId) && isValidId(matchId) && roomExists(roomId);
+        allow list: if isVerified() && isValidRoomCode(roomId) && resource.data.matchNumber >= 1;
+        allow create: if isRoomAdmin(roomId) && isValidRoomCode(roomId) && isValidId(matchId) && isValidMatch(incoming()) && incoming().createdBy == request.auth.uid;
+        allow update: if isRoomAdmin(roomId) && isValidRoomCode(roomId) && isValidId(matchId) && isValidMatch(incoming()) && incoming().matchNumber == existing().matchNumber;
+        allow delete: if isRoomAdmin(roomId) && isValidRoomCode(roomId) && isValidId(matchId);
+      }
+
+      // Instant Notifications
+      match /notifications/{notifId} {
+        allow get: if isVerified() && isValidRoomCode(roomId) && isValidId(notifId) && roomExists(roomId);
+        allow list: if isVerified() && isValidRoomCode(roomId) && resource.data.type in ['bid', 'sold', 'unsold', 'join', 'system', 'vote', 'trade'];
+        allow create: if isVerified() && isValidRoomCode(roomId) && isValidId(notifId) && roomExists(roomId) && isValidNotification(incoming());
+        allow delete: if isRoomAdmin(roomId) && isValidRoomCode(roomId) && isValidId(notifId);
+      }
+    }
+  }
+}

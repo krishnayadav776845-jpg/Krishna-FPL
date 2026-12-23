@@ -1,0 +1,335 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Verified global FPL administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Public non-PII profile preferences for an FPL participant.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoUrl": { "type": "string", "maxLength": 600 },
+        "theme": { "type": "string", "enum": ["royal-gold", "neon-cricket", "purple-elite", "stadium-blue"] },
+        "colorMode": { "type": "string", "enum": ["dark", "light"] },
+        "soundEnabled": { "type": "boolean" },
+        "activeRoomId": { "type": "string", "maxLength": 32 },
+        "wishlistIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "theme", "colorMode", "soundEnabled", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Private PII isolated from public profiles.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "Player": {
+      "title": "Player",
+      "description": "Cricket player profile for auction pool.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "country": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "age": { "type": "number" },
+        "role": { "type": "string", "enum": ["Batter", "Bowler", "All-Rounder", "Wicketkeeper"] },
+        "battingStyle": { "type": "string", "maxLength": 40 },
+        "bowlingStyle": { "type": "string", "maxLength": 60 },
+        "isOverseas": { "type": "boolean" },
+        "photoUrl": { "type": "string", "maxLength": 150000 },
+        "ratingOverall": { "type": "number" },
+        "ratingBatting": { "type": "number" },
+        "ratingBowling": { "type": "number" },
+        "ratingFielding": { "type": "number" },
+        "basePriceLakhs": { "type": "number" },
+        "statsSummary": { "type": "string", "maxLength": 400 },
+        "isSampleRating": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fullName", "country", "role", "isOverseas", "ratingOverall", "ratingBatting", "ratingBowling", "ratingFielding", "basePriceLakhs", "createdBy", "updatedAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Private multiplayer FPL auction room state.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 3, "maxLength": 20, "pattern": "^[A-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "adminUid": { "type": "string", "maxLength": 128 },
+        "adminName": { "type": "string", "maxLength": 80 },
+        "adminOwnsTeam": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["lobby", "live", "paused", "sold", "unsold", "voting", "completed"] },
+        "maxTeams": { "type": "number" },
+        "budgetPerTeamLakhs": { "type": "number" },
+        "maxSquadSize": { "type": "number" },
+        "minSquadSize": { "type": "number" },
+        "maxOverseas": { "type": "number" },
+        "minWicketkeepers": { "type": "number" },
+        "defaultIncrementLakhs": { "type": "number" },
+        "timerSeconds": { "type": "number" },
+        "allowStartBeforeFull": { "type": "boolean" },
+        "currentPlayerId": { "type": "string", "maxLength": 64 },
+        "currentPlayerName": { "type": "string", "maxLength": 80 },
+        "currentPlayerRole": { "type": "string", "maxLength": 30 },
+        "currentPlayerCountry": { "type": "string", "maxLength": 50 },
+        "currentPlayerIsOverseas": { "type": "boolean" },
+        "currentPlayerPhoto": { "type": "string", "maxLength": 150000 },
+        "currentPlayerRating": { "type": "number" },
+        "currentBasePriceLakhs": { "type": "number" },
+        "currentBidLakhs": { "type": "number" },
+        "currentBidderTeamId": { "type": "string", "maxLength": 128 },
+        "currentBidderName": { "type": "string", "maxLength": 80 },
+        "bidCount": { "type": "number" },
+        "timerEndsAtMs": { "type": "number" },
+        "isUnsoldRound": { "type": "boolean" },
+        "lastResultText": { "type": "string", "maxLength": 200 },
+        "votingOpen": { "type": "boolean" },
+        "votingClosed": { "type": "boolean" },
+        "championTeamId": { "type": "string", "maxLength": 128 },
+        "championName": { "type": "string", "maxLength": 80 },
+        "fplLogoUrl": { "type": "string", "maxLength": 150000 },
+        "unsoldPlayerIds": { "type": "array" },
+        "soldPlayerIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "adminUid", "adminName", "status", "maxTeams", "budgetPerTeamLakhs", "maxSquadSize", "minSquadSize", "maxOverseas", "minWicketkeepers", "defaultIncrementLakhs", "timerSeconds", "createdAt", "updatedAt"]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "Franchise owned by one of the six friends in a room.",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "maxLength": 20 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "shortCode": { "type": "string", "minLength": 2, "maxLength": 5 },
+        "primaryColor": { "type": "string", "maxLength": 16 },
+        "secondaryColor": { "type": "string", "maxLength": 16 },
+        "logoData": { "type": "string", "maxLength": 150000 },
+        "isReady": { "type": "boolean" },
+        "isApproved": { "type": "boolean" },
+        "isOnline": { "type": "boolean" },
+        "lastSeenMs": { "type": "number" },
+        "budgetRemainingLakhs": { "type": "number" },
+        "budgetSpentLakhs": { "type": "number" },
+        "squadCount": { "type": "number" },
+        "overseasCount": { "type": "number" },
+        "wkCount": { "type": "number" },
+        "batCount": { "type": "number" },
+        "bowlCount": { "type": "number" },
+        "arCount": { "type": "number" },
+        "playingXiIds": { "type": "array" },
+        "captainId": { "type": "string", "maxLength": 64 },
+        "viceCaptainId": { "type": "string", "maxLength": 64 },
+        "wicketkeeperId": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teamId", "roomId", "ownerUid", "ownerName", "name", "shortCode", "primaryColor", "secondaryColor", "budgetRemainingLakhs", "budgetSpentLakhs", "squadCount", "overseasCount", "wkCount", "createdAt", "updatedAt"]
+    },
+    "Bid": {
+      "title": "Bid",
+      "description": "Individual live auction bid event.",
+      "type": "object",
+      "properties": {
+        "playerId": { "type": "string", "maxLength": 64 },
+        "playerName": { "type": "string", "maxLength": 80 },
+        "teamId": { "type": "string", "maxLength": 128 },
+        "teamName": { "type": "string", "maxLength": 60 },
+        "bidderUid": { "type": "string", "maxLength": 128 },
+        "amountLakhs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["playerId", "teamId", "teamName", "bidderUid", "amountLakhs", "createdAt"]
+    },
+    "SoldPlayer": {
+      "title": "SoldPlayer",
+      "description": "Confirmed purchase record keyed by playerId to prevent duplicates.",
+      "type": "object",
+      "properties": {
+        "playerId": { "type": "string", "maxLength": 64 },
+        "playerName": { "type": "string", "maxLength": 80 },
+        "country": { "type": "string", "maxLength": 50 },
+        "role": { "type": "string", "enum": ["Batter", "Bowler", "All-Rounder", "Wicketkeeper"] },
+        "battingStyle": { "type": "string", "maxLength": 40 },
+        "bowlingStyle": { "type": "string", "maxLength": 60 },
+        "isOverseas": { "type": "boolean" },
+        "photoUrl": { "type": "string", "maxLength": 150000 },
+        "ratingOverall": { "type": "number" },
+        "ratingBatting": { "type": "number" },
+        "ratingBowling": { "type": "number" },
+        "ratingFielding": { "type": "number" },
+        "teamId": { "type": "string", "maxLength": 128 },
+        "teamName": { "type": "string", "maxLength": 60 },
+        "priceLakhs": { "type": "number" },
+        "soldAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["playerId", "playerName", "role", "isOverseas", "ratingOverall", "ratingBatting", "ratingBowling", "ratingFielding", "teamId", "teamName", "priceLakhs", "soldAt"]
+    },
+    "AuctionHistoryItem": {
+      "title": "AuctionHistoryItem",
+      "description": "Chronological SOLD or UNSOLD log entry.",
+      "type": "object",
+      "properties": {
+        "playerId": { "type": "string", "maxLength": 64 },
+        "playerName": { "type": "string", "maxLength": 80 },
+        "role": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["SOLD", "UNSOLD"] },
+        "priceLakhs": { "type": "number" },
+        "teamId": { "type": "string", "maxLength": 128 },
+        "teamName": { "type": "string", "maxLength": 60 },
+        "isUnsoldRound": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["playerId", "playerName", "status", "priceLakhs", "createdAt"]
+    },
+    "Vote": {
+      "title": "Vote",
+      "description": "Single vote keyed by voterUid preventing duplicate votes.",
+      "type": "object",
+      "properties": {
+        "voterUid": { "type": "string", "maxLength": 128 },
+        "voterTeamId": { "type": "string", "maxLength": 128 },
+        "votedTeamId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["voterUid", "voterTeamId", "votedTeamId", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Live auction room chat message.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "teamName": { "type": "string", "maxLength": 60 },
+        "teamColor": { "type": "string", "maxLength": 16 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "message", "createdAt"]
+    },
+    "TradeProposal": {
+      "title": "TradeProposal",
+      "description": "Player trade offer between two teams.",
+      "type": "object",
+      "properties": {
+        "fromTeamId": { "type": "string", "maxLength": 128 },
+        "fromTeamName": { "type": "string", "maxLength": 60 },
+        "toTeamId": { "type": "string", "maxLength": 128 },
+        "toTeamName": { "type": "string", "maxLength": 60 },
+        "offeredPlayerId": { "type": "string", "maxLength": 64 },
+        "offeredPlayerName": { "type": "string", "maxLength": 80 },
+        "requestedPlayerId": { "type": "string", "maxLength": 64 },
+        "requestedPlayerName": { "type": "string", "maxLength": 80 },
+        "cashAdjustmentLakhs": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "cancelled"] },
+        "proposerUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromTeamId", "toTeamId", "offeredPlayerId", "offeredPlayerName", "requestedPlayerId", "requestedPlayerName", "cashAdjustmentLakhs", "status", "proposerUid", "createdAt", "updatedAt"]
+    },
+    "SimulatedMatch": {
+      "title": "SimulatedMatch",
+      "description": "Simulated T20 fixture and result record.",
+      "type": "object",
+      "properties": {
+        "matchNumber": { "type": "number" },
+        "stage": { "type": "string", "enum": ["League", "Final"] },
+        "homeTeamId": { "type": "string", "maxLength": 128 },
+        "homeTeamName": { "type": "string", "maxLength": 60 },
+        "awayTeamId": { "type": "string", "maxLength": 128 },
+        "awayTeamName": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["scheduled", "completed"] },
+        "winnerTeamId": { "type": "string", "maxLength": 128 },
+        "winnerTeamName": { "type": "string", "maxLength": 60 },
+        "tossSummary": { "type": "string", "maxLength": 160 },
+        "resultSummary": { "type": "string", "maxLength": 200 },
+        "homeRuns": { "type": "number" },
+        "homeWickets": { "type": "number" },
+        "homeOvers": { "type": "number" },
+        "awayRuns": { "type": "number" },
+        "awayWickets": { "type": "number" },
+        "awayOvers": { "type": "number" },
+        "potmName": { "type": "string", "maxLength": 80 },
+        "commentary": { "type": "array" },
+        "homeBatting": { "type": "array" },
+        "homeBowling": { "type": "array" },
+        "awayBatting": { "type": "array" },
+        "awayBowling": { "type": "array" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchNumber", "stage", "homeTeamId", "homeTeamName", "awayTeamId", "awayTeamName", "status", "createdBy", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Instant auction/room notification event.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["bid", "sold", "unsold", "join", "system", "vote", "trade"] },
+        "title": { "type": "string", "maxLength": 80 },
+        "body": { "type": "string", "maxLength": 200 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "title", "body", "createdBy", "createdAt"]
+    },
+    "HallOfFameEntry": {
+      "title": "HallOfFameEntry",
+      "description": "Archived FPL season champion.",
+      "type": "object",
+      "properties": {
+        "season": { "type": "string", "maxLength": 40 },
+        "roomCode": { "type": "string", "maxLength": 20 },
+        "championTeamName": { "type": "string", "maxLength": 60 },
+        "ownerName": { "type": "string", "maxLength": 80 },
+        "combinedScore": { "type": "number" },
+        "budgetSpentLakhs": { "type": "number" },
+        "highlightPlayer": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["season", "roomCode", "championTeamName", "ownerName", "combinedScore", "createdBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": { "schema": { "$ref": "#/entities/AdminRecord" }, "description": "Global FPL admin records" },
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserPublicProfile" }, "description": "Public user settings and preferences" },
+    "/users/{userId}/private/info": { "schema": { "$ref": "#/entities/UserPrivateInfo" }, "description": "Private PII (email) strictly owner/admin accessible" },
+    "/players/{playerId}": { "schema": { "$ref": "#/entities/Player" }, "description": "Global FPL cricket player pool" },
+    "/rooms/{roomId}": { "schema": { "$ref": "#/entities/Room" }, "description": "Private multiplayer auction rooms keyed by uppercase room code" },
+    "/rooms/{roomId}/customPlayers/{playerId}": { "schema": { "$ref": "#/entities/Player" }, "description": "Room-specific players added by room admin" },
+    "/rooms/{roomId}/teams/{teamId}": { "schema": { "$ref": "#/entities/Team" }, "description": "Up to 6 team franchises inside a room" },
+    "/rooms/{roomId}/bids/{bidId}": { "schema": { "$ref": "#/entities/Bid" }, "description": "Immutable live bidding log" },
+    "/rooms/{roomId}/soldPlayers/{playerId}": { "schema": { "$ref": "#/entities/SoldPlayer" }, "description": "Sold player ownership records keyed by playerId" },
+    "/rooms/{roomId}/auctionHistory/{historyId}": { "schema": { "$ref": "#/entities/AuctionHistoryItem" }, "description": "SOLD/UNSOLD history entries" },
+    "/rooms/{roomId}/votes/{voterUid}": { "schema": { "$ref": "#/entities/Vote" }, "description": "Friends voting records keyed by voterUid" },
+    "/rooms/{roomId}/chats/{chatId}": { "schema": { "$ref": "#/entities/ChatMessage" }, "description": "Live room chat messages" },
+    "/rooms/{roomId}/trades/{tradeId}": { "schema": { "$ref": "#/entities/TradeProposal" }, "description": "Player trade proposals" },
+    "/rooms/{roomId}/matches/{matchId}": { "schema": { "$ref": "#/entities/SimulatedMatch" }, "description": "Simulated tournament fixtures and scorecards" },
+    "/rooms/{roomId}/notifications/{notifId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "Instant room notifications" },
+    "/hallOfFame/{entryId}": { "schema": { "$ref": "#/entities/HallOfFameEntry" }, "description": "Past champions archive" }
+  }
+}
